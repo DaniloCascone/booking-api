@@ -3,7 +3,7 @@
 Booking API: a backend service for reserving resources (rooms, slots) with idempotency, rate limiting and concurrency safety.
 
 ## Stack
-- Java 21, Spring Boot 3.x, Maven (use the wrapper `./mvnw`)
+- Java 21, Spring Boot 4.2.0, Maven (use the wrapper `./mvnw`)
 - PostgreSQL 16, Flyway for migrations
 - JUnit 5, Testcontainers (PostgreSQL), AssertJ
 - Bucket4j for rate limiting, Micrometer for metrics
@@ -30,6 +30,7 @@ Booking API: a backend service for reserving resources (rooms, slots) with idemp
 - Every new endpoint needs at least one integration test using Testcontainers.
 - Do not add a new dependency without asking. Use the libraries listed above.
 - Do not change files under `.github/`, `src/main/resources/db/migration/` (existing files) or `pom.xml` unless the task says so.
+- This project uses Spring Boot 4.x, which differs from 3.x in several APIs and starters. Do not rely on Spring Boot 3 examples from memory: check the dependencies in pom.xml and the official Spring Boot 4 documentation, and tell me when you are unsure.
 
 ## Workflow
 1. Read the spec in `specs/`. If something is ambiguous, ask instead of guessing.

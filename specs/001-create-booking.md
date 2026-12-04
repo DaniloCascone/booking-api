@@ -58,3 +58,12 @@ Cancelling or updating bookings, payments, notifications, admin endpoints, multi
 ## Open questions
 - Should the rate limit count requests rejected with `400`? (Default: yes, they are still requests.)
 - How long are idempotency keys kept? (Default: 24 hours, cleanup job out of scope.)
+
+## Decisions
+1. Only successful (201) responses are stored and replayed. Failed outcomes (400, 404, 409, 422, 429) are not stored: a retry with the same key runs the request again.
+2. Two request bodies are equal if resourceId, startTime and endTime are equal as parsed values (not raw bytes).
+3. Retry-After is expressed in whole seconds.
+4. Rate limit: token bucket with capacity 10, refilled at 10 tokens per minute, per user id.
+5. Idempotency keys older than 24 hours can be reused.
+6. A request whose key is not yet stored consumes rate-limit capacity, even if it later turns out to be a concurrent duplicate.
+7. Order of checks: authentication, replay lookup, rate limit, validation, booking creation.

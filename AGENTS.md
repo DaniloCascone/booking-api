@@ -38,5 +38,8 @@ Booking API: a backend service for reserving resources (rooms, slots) with idemp
 3. Implement task by task, with tests.
 4. Run `./mvnw verify` and report the result honestly, including failures.
 
+## Communication
+- Reply to the user in Italian. Code, comments, commit messages and files in the repository stay in English.
+
 ## Lessons learned (update this section when the agent makes a mistake)
 - (empty for now)

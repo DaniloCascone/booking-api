@@ -8,12 +8,12 @@ Rules for every task:
 - Run `./mvnw verify` at the end of each task and report the result honestly.
 - The order of checks is built progressively: each task adds only the steps introduced in that task. Final order: authentication, replay lookup, rate limit, validation, booking creation.
 
-## [ ] Task 1: JWT security and test identity helper
+## [x] Task 1: JWT security and test identity helper
 Require a valid JWT and take the user identity from the `sub` claim. Do not implement an authentication system. Add a test helper that injects an authenticated user.
 - Criteria: 401 for missing or invalid token; identity bound to the authenticated user.
 - Tests: security configuration and identity extraction. HTTP integration tests of the endpoint come in task 3.
 
-## [ ] Task 2: Migrations V1 and V2 (base data and bookings)
+## [x] Task 2: Migrations V1 and V2 (base data and bookings)
 - V1: minimal `users` and `resources` tables, only if needed.
 - V2: `bookings` table with UTC timestamps and half-open intervals, `CREATE EXTENSION IF NOT EXISTS btree_gist`, and a named `EXCLUDE USING gist` constraint on resource and time range.
 - Criteria: schema persistence; overlap prevention enforced by the database.

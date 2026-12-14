@@ -7,7 +7,7 @@ Owner: <your name>
 An authenticated user can book a resource for a time interval. The operation is safe to retry, safe under concurrency, and rate limited.
 
 ## Context
-- Users and resources already exist (assume tables `users` and `resources`; create minimal versions if missing).
+- Resources are stored in a minimal `resources` table created by migration V1. There is no `users` table: users are identified by the JWT `sub` claim (see decision 8).
 - Authentication is out of scope for this spec: the user id comes from a validated JWT `sub` claim. In tests, use a helper that injects a user id.
 
 ## API contract
@@ -67,3 +67,5 @@ Cancelling or updating bookings, payments, notifications, admin endpoints, multi
 5. Idempotency keys older than 24 hours can be reused.
 6. A request whose key is not yet stored consumes rate-limit capacity, even if it later turns out to be a concurrent duplicate.
 7. Order of checks: authentication, replay lookup, rate limit, validation, booking creation.
+8. The user id is the JWT `sub` claim, stored as TEXT in bookings.user_id. There is no users table and no foreign key: identity is owned by the identity provider.
+9. The database enforces only structural invariants (end_time > start_time, no overlap). The 4-hour maximum duration and "start in the future" are application validation (Task 3).

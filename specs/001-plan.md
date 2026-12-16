@@ -19,7 +19,7 @@ Require a valid JWT and take the user identity from the `sub` claim. Do not impl
 - Criteria: schema persistence; overlap prevention enforced by the database.
 - Tests: migrations on PostgreSQL via Testcontainers; verify constraints and temporal types.
 
-## [ ] Task 3: Endpoint and initial flow
+## [x] Task 3: Endpoint and initial flow
 Implement `POST /api/v1/bookings`, DTOs and validation. Order of checks in this task: authentication, validation, creation. No replay lookup and no rate limit yet.
 - Validate: Idempotency-Key present and 1-64 characters, future interval, start < end, maximum duration 4 hours; unknown resource returns 404.
 - Criteria: AC 1-4.

@@ -7,6 +7,7 @@ import com.example.booking.booking.repository.Booking;
 import com.example.booking.booking.repository.BookingRepository;
 import com.example.booking.resource.repository.ResourceRepository;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,13 +38,24 @@ public class BookingService {
 	public BookingDetails create(String userId, CreateBookingCommand command) {
 		validator.validate(command);
 
-		if (!resourceRepository.existsById(command.resourceId())) {
+		// Locks the resource row: concurrent bookings on it are serialized, avoiding deadlocks between inserts checked
+		// by the exclusion constraint (decision 17). The constraint stays the correctness guarantee.
+		if (resourceRepository.lockById(command.resourceId()).isEmpty()) {
 			throw new ResourceNotFoundException(command.resourceId());
 		}
 
 		Booking booking = new Booking(command.resourceId(), userId, command.startTime(), command.endTime(),
 				Instant.now(clock));
-		return BookingDetails.from(bookingRepository.saveAndFlush(booking));
+		try {
+			return BookingDetails.from(bookingRepository.saveAndFlush(booking));
+		}
+		catch (DataIntegrityViolationException ex) {
+			// Only the overlap exclusion constraint means 409 (decision 15); any other violation is rethrown as is.
+			if (BookingOverlapViolation.matches(ex)) {
+				throw new BookingConflictException();
+			}
+			throw ex;
+		}
 	}
 
 }

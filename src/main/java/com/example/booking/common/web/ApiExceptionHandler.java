@@ -3,6 +3,7 @@ package com.example.booking.common.web;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.example.booking.booking.service.BookingConflictException;
 import com.example.booking.booking.service.InvalidBookingException;
 import com.example.booking.booking.service.ResourceNotFoundException;
 
@@ -33,6 +34,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	static final String ERRORS_PROPERTY = "errors";
 
+	static final String CONFLICT_DETAIL = "The requested time interval overlaps an existing booking for this resource.";
+
 	@ExceptionHandler(InvalidBookingException.class)
 	ProblemDetail handleInvalidBooking(InvalidBookingException ex) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid booking request.");
@@ -47,6 +50,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	ProblemDetail handleResourceNotFound(ResourceNotFoundException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND,
 				"Resource " + ex.getResourceId() + " does not exist.");
+	}
+
+	/** Fixed detail (decision 16): no SQL, constraint names or data of the conflicting booking. */
+	@ExceptionHandler(BookingConflictException.class)
+	ProblemDetail handleBookingConflict(BookingConflictException ex) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, CONFLICT_DETAIL);
 	}
 
 	@Override

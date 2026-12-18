@@ -74,3 +74,6 @@ Cancelling or updating bookings, payments, notifications, admin endpoints, multi
 12. `startTime` and `endTime` must carry an offset. Any ISO-8601 offset is accepted and normalized to UTC; responses always use `Z`. Times without an offset return `400`.
 13. The `201` response has no `Location` header (there is no endpoint to read a single booking).
 14. `startTime` and `endTime` may have at most microsecond precision (the precision of `timestamptz`); finer precision returns `400`.
+15. Only an exclusion violation (SQLSTATE 23P01) on constraint bookings_no_overlap is translated into 409. Other integrity violations are not translated and remain server errors (500), because they indicate a bug or a race on other data.
+16. The 409 detail is a fixed text. It does not reveal SQL, constraint names or any data of the conflicting booking, which may belong to another user.
+17. Bookings on the same resource are serialized by locking the resource row (SELECT ... FOR NO KEY UPDATE) before the insert. This prevents deadlocks between concurrent inserts checked by the exclusion constraint. The constraint remains the correctness guarantee.

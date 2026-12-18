@@ -16,6 +16,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -252,6 +253,72 @@ class CreateBookingIntegrationTests {
 		expectProblem(perform(body(UUID.randomUUID(), "2026-12-01T07:00:00Z", "2026-12-01T09:00:00Z"), KEY), 400);
 	}
 
+	// --- 409 and AC 5-6 ---
+
+	@Test
+	void rejectsPartiallyOverlappingIntervalOnSameResourceWithoutLeakingInternals() throws Exception {
+		perform(body(resourceId, "2026-12-01T10:00:00Z", "2026-12-01T12:00:00Z"), KEY).andExpect(status().isCreated());
+
+		String problem = expectProblem(perform(body(resourceId, "2026-12-01T11:00:00Z", "2026-12-01T13:00:00Z"), "key-2"),
+				409, 1)
+			.andExpect(jsonPath("$.title").value("Conflict"))
+			.andExpect(jsonPath("$.detail")
+				.value("The requested time interval overlaps an existing booking for this resource."))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+
+		assertThat(problem.toLowerCase()).doesNotContain("bookings_no_overlap", "23p01", "sql", "constraint",
+				"exclu", USER);
+	}
+
+	@Test
+	void rejectsIdenticalIntervalOnSameResource() throws Exception {
+		perform(validBody(), KEY).andExpect(status().isCreated());
+
+		expectProblem(perform(validBody(), "key-2"), 409, 1);
+	}
+
+	@Test
+	void rejectsIntervalContainedInExistingBooking() throws Exception {
+		perform(body(resourceId, "2026-12-01T10:00:00Z", "2026-12-01T12:00:00Z"), KEY).andExpect(status().isCreated());
+
+		expectProblem(perform(body(resourceId, "2026-12-01T10:30:00Z", "2026-12-01T11:00:00Z"), "key-2"), 409, 1);
+	}
+
+	@Test
+	void rejectsOverlapBookedByAnotherUser() throws Exception {
+		perform(validBody(), KEY).andExpect(status().isCreated());
+
+		expectProblem(perform("other-user", validBody(), KEY), 409, 1);
+		assertThat(jdbc.sql("SELECT user_id FROM bookings").query(String.class).single()).isEqualTo(USER);
+	}
+
+	@Test
+	void acceptsSameIntervalOnDifferentResource() throws Exception {
+		UUID otherResourceId = jdbc.sql("INSERT INTO resources (name) VALUES (:name) RETURNING id")
+			.param("name", "Room B")
+			.query(UUID.class)
+			.single();
+		perform(validBody(), KEY).andExpect(status().isCreated());
+
+		perform(body(otherResourceId, "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z"), "key-2")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.resourceId").value(otherResourceId.toString()));
+		assertThat(countBookings()).isEqualTo(2);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "2026-12-01T10:00:00Z, 2026-12-01T11:00:00Z, 2026-12-01T11:00:00Z, 2026-12-01T12:00:00Z",
+			"2026-12-01T11:00:00Z, 2026-12-01T12:00:00Z, 2026-12-01T10:00:00Z, 2026-12-01T11:00:00Z" })
+	void acceptsBackToBackIntervals(String firstStart, String firstEnd, String secondStart, String secondEnd)
+			throws Exception {
+		perform(body(resourceId, firstStart, firstEnd), KEY).andExpect(status().isCreated());
+		perform(body(resourceId, secondStart, secondEnd), "key-2").andExpect(status().isCreated());
+
+		assertThat(countBookings()).isEqualTo(2);
+	}
+
 	// --- 401 ---
 
 	@Test
@@ -267,7 +334,11 @@ class CreateBookingIntegrationTests {
 	// --- helpers ---
 
 	private ResultActions perform(String json, String idempotencyKey) throws Exception {
-		MockHttpServletRequestBuilder request = post(URL).with(JwtTestHelper.authenticatedAs(USER))
+		return perform(USER, json, idempotencyKey);
+	}
+
+	private ResultActions perform(String userId, String json, String idempotencyKey) throws Exception {
+		MockHttpServletRequestBuilder request = post(URL).with(JwtTestHelper.authenticatedAs(userId))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(json);
 		if (idempotencyKey != null) {
@@ -277,10 +348,14 @@ class CreateBookingIntegrationTests {
 	}
 
 	private ResultActions expectProblem(ResultActions result, int status) throws Exception {
+		return expectProblem(result, status, 0);
+	}
+
+	private ResultActions expectProblem(ResultActions result, int status, long expectedRows) throws Exception {
 		result.andExpect(status().is(status))
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
 			.andExpect(jsonPath("$.status").value(status));
-		assertThat(countBookings()).as("no booking must be created on error").isZero();
+		assertThat(countBookings()).as("an error must not create a booking").isEqualTo(expectedRows);
 		return result;
 	}
 

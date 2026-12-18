@@ -42,4 +42,4 @@ Booking API: a backend service for reserving resources (rooms, slots) with idemp
 - Reply to the user in Italian. Code, comments, commit messages and files in the repository stay in English.
 
 ## Lessons learned (update this section when the agent makes a mistake)
-- (empty for now)
+- Exclusion constraints can deadlock (40P01) on concurrent conflicting inserts; do not assume they behave like unique indexes.

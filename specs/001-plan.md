@@ -25,7 +25,7 @@ Implement `POST /api/v1/bookings`, DTOs and validation. Order of checks in this 
 - Criteria: AC 1-4.
 - Tests: Testcontainers integration tests for 201 and persistence, 400 for missing key or invalid input, 401, 404.
 
-## [ ] Task 4: Conflict 409 and concurrency
+## [x] Task 4: Conflict 409 and concurrency
 Translate the exclusion constraint violation into 409, identifying it precisely (constraint name and SQLSTATE 23P01), never with a generic database exception. The guarantee lives in the database, not only in application code.
 - Criteria: AC 5-7.
 - Tests: overlap on the same resource gives 409; same interval on different resources and back-to-back intervals both succeed; real-thread integration test where two concurrent requests for the same slot produce exactly one 201 and one 409.

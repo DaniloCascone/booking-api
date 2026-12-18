@@ -7,7 +7,7 @@ Owner: <your name>
 An authenticated user can book a resource for a time interval. The operation is safe to retry, safe under concurrency, and rate limited.
 
 ## Context
-- Users and resources already exist (assume tables `users` and `resources`; create minimal versions if missing).
+- Resources are stored in a minimal `resources` table created by migration V1. There is no `users` table: users are identified by the JWT `sub` claim (see decision 8).
 - Authentication is out of scope for this spec: the user id comes from a validated JWT `sub` claim. In tests, use a helper that injects a user id.
 
 ## API contract
@@ -56,5 +56,24 @@ Responses:
 Cancelling or updating bookings, payments, notifications, admin endpoints, multi-instance rate limiting (Redis), authentication implementation.
 
 ## Open questions
-- Should the rate limit count requests rejected with `400`? (Default: yes, they are still requests.)
-- How long are idempotency keys kept? (Default: 24 hours, cleanup job out of scope.)
+- ~~Should the rate limit count requests rejected with `400`?~~ Resolved: yes, see decision 7 (the rate limit runs before validation, so 400s consume capacity).
+- ~~How long are idempotency keys kept?~~ Resolved: 24 hours, see decision 5 (cleanup job out of scope).
+
+## Decisions
+1. Only successful (201) responses are stored and replayed. Failed outcomes (400, 404, 409, 422, 429) are not stored: a retry with the same key runs the request again.
+2. Two request bodies are equal if resourceId, startTime and endTime are equal as parsed values (not raw bytes).
+3. Retry-After is expressed in whole seconds.
+4. Rate limit: token bucket with capacity 10, refilled at 10 tokens per minute, per user id.
+5. Idempotency keys older than 24 hours can be reused.
+6. A request whose key is not yet stored consumes rate-limit capacity, even if it later turns out to be a concurrent duplicate.
+7. Order of checks: authentication, replay lookup, rate limit, validation, booking creation.
+8. The user id is the JWT `sub` claim, stored as TEXT in bookings.user_id. There is no users table and no foreign key: identity is owned by the identity provider.
+9. The database enforces only structural invariants (end_time > start_time, no overlap). The 4-hour maximum duration and "start in the future" are application validation (Task 3).
+10. Error responses (400, 404, 409, 422, 429) use Problem Details (RFC 9457, application/problem+json). 401 is left to Spring Security's default (empty body with WWW-Authenticate header).
+11. An `Idempotency-Key` that is empty, blank (only whitespace) or longer than 64 characters returns `400`. The key is not trimmed.
+12. `startTime` and `endTime` must carry an offset. Any ISO-8601 offset is accepted and normalized to UTC; responses always use `Z`. Times without an offset return `400`.
+13. The `201` response has no `Location` header (there is no endpoint to read a single booking).
+14. `startTime` and `endTime` may have at most microsecond precision (the precision of `timestamptz`); finer precision returns `400`.
+15. Only an exclusion violation (SQLSTATE 23P01) on constraint bookings_no_overlap is translated into 409. Other integrity violations are not translated and remain server errors (500), because they indicate a bug or a race on other data.
+16. The 409 detail is a fixed text. It does not reveal SQL, constraint names or any data of the conflicting booking, which may belong to another user.
+17. Bookings on the same resource are serialized by locking the resource row (SELECT ... FOR NO KEY UPDATE) before the insert. This prevents deadlocks between concurrent inserts checked by the exclusion constraint. The constraint remains the correctness guarantee.

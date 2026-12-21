@@ -2,6 +2,7 @@ package com.example.booking.booking.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import com.example.booking.booking.repository.Booking;
 import com.example.booking.booking.repository.BookingRepository;
@@ -31,8 +32,8 @@ public class BookingService {
 	}
 
 	/**
-	 * Order of checks (decision 7, steps present so far): validation, then creation.
-	 * Authentication happens earlier in the security filter chain.
+	 * Time validation, then creation. Authentication, replay lookup and structural validation happen earlier
+	 * (decision 7); see {@code BookingController} and {@link IdempotentBookingService}.
 	 */
 	@Transactional
 	public BookingDetails create(String userId, CreateBookingCommand command) {
@@ -44,8 +45,10 @@ public class BookingService {
 			throw new ResourceNotFoundException(command.resourceId());
 		}
 
+		// Microsecond precision, like timestamptz: the returned booking must equal the persisted row (decision 14),
+		// also on clocks with finer resolution (100 ns on Windows).
 		Booking booking = new Booking(command.resourceId(), userId, command.startTime(), command.endTime(),
-				Instant.now(clock));
+				Instant.now(clock).truncatedTo(ChronoUnit.MICROS));
 		try {
 			return BookingDetails.from(bookingRepository.saveAndFlush(booking));
 		}

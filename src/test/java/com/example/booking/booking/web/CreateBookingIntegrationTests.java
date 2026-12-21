@@ -69,6 +69,7 @@ class CreateBookingIntegrationTests {
 
 	@BeforeEach
 	void resetData() {
+		jdbc.sql("DELETE FROM idempotency_keys").update();
 		jdbc.sql("DELETE FROM bookings").update();
 		jdbc.sql("DELETE FROM resources").update();
 		resourceId = jdbc.sql("INSERT INTO resources (name) VALUES (:name) RETURNING id")

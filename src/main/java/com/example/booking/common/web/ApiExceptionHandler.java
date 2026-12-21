@@ -6,6 +6,7 @@ import java.util.List;
 import com.example.booking.booking.service.BookingConflictException;
 import com.example.booking.booking.service.InvalidBookingException;
 import com.example.booking.booking.service.ResourceNotFoundException;
+import com.example.booking.idempotency.service.IdempotencyKeyReusedException;
 
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
@@ -36,6 +37,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	static final String CONFLICT_DETAIL = "The requested time interval overlaps an existing booking for this resource.";
 
+	static final String IDEMPOTENCY_KEY_REUSED_DETAIL = "The Idempotency-Key was already used with a different request body.";
+
 	@ExceptionHandler(InvalidBookingException.class)
 	ProblemDetail handleInvalidBooking(InvalidBookingException ex) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid booking request.");
@@ -56,6 +59,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(BookingConflictException.class)
 	ProblemDetail handleBookingConflict(BookingConflictException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, CONFLICT_DETAIL);
+	}
+
+	/** Fixed detail: reveals nothing of the request stored under the key. */
+	@ExceptionHandler(IdempotencyKeyReusedException.class)
+	ProblemDetail handleIdempotencyKeyReused(IdempotencyKeyReusedException ex) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, IDEMPOTENCY_KEY_REUSED_DETAIL);
 	}
 
 	@Override

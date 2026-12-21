@@ -1,12 +1,19 @@
 package com.example.booking.booking.web;
 
-import com.example.booking.booking.service.BookingService;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
-import jakarta.validation.Valid;
+import com.example.booking.booking.service.BookingDetails;
+import com.example.booking.booking.service.IdempotentBookingService;
+import com.example.booking.idempotency.service.IdempotencyService;
+import com.example.booking.idempotency.service.StoredResponse;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,22 +29,57 @@ public class BookingController {
 
 	static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
-	private final BookingService bookingService;
+	private final IdempotencyService idempotencyService;
 
-	public BookingController(BookingService bookingService) {
-		this.bookingService = bookingService;
+	private final IdempotentBookingService idempotentBookingService;
+
+	private final CreateBookingRequestValidator requestValidator;
+
+	private final JsonMapper jsonMapper;
+
+	public BookingController(IdempotencyService idempotencyService, IdempotentBookingService idempotentBookingService,
+			CreateBookingRequestValidator requestValidator, JsonMapper jsonMapper) {
+		this.idempotencyService = idempotencyService;
+		this.idempotentBookingService = idempotentBookingService;
+		this.requestValidator = requestValidator;
+		this.jsonMapper = jsonMapper;
 	}
 
 	/**
-	 * The Idempotency-Key is only validated here (decision 11); it is stored and replayed from Task 5 on.
-	 * No Location header (decision 13).
+	 * Order of checks (decision 7, steps present so far): authentication (security filter chain), replay lookup,
+	 * validation, booking creation. Before the method runs, the Idempotency-Key header is validated (decision 11) and a
+	 * body that cannot be parsed is rejected with 400 (decision 18). No Location header (decision 13).
 	 */
 	@PostMapping
-	public ResponseEntity<BookingResponse> create(@AuthenticationPrincipal Jwt jwt,
+	public ResponseEntity<byte[]> create(@AuthenticationPrincipal Jwt jwt,
 			@RequestHeader(IDEMPOTENCY_KEY_HEADER) @NotBlank @Size(max = 64) String idempotencyKey,
-			@Valid @RequestBody CreateBookingRequest request) {
-		var booking = bookingService.create(jwt.getSubject(), request.toCommand());
-		return ResponseEntity.status(HttpStatus.CREATED).body(BookingResponse.from(booking));
+			@RequestBody CreateBookingRequest request) {
+		String userId = jwt.getSubject();
+
+		Optional<StoredResponse> replay = idempotencyService.findReplay(userId, idempotencyKey, request.fingerprint());
+		if (replay.isPresent()) {
+			return toResponseEntity(replay.get());
+		}
+
+		// Task 6: the rate limit goes here, after the replay lookup and before validation.
+
+		requestValidator.validate(request);
+
+		return toResponseEntity(
+				idempotentBookingService.create(userId, idempotencyKey, request.toCommand(), this::render));
+	}
+
+	/** Serialized with the same mapper as Spring MVC's JSON converter, so the format is unchanged. */
+	private StoredResponse render(BookingDetails booking) {
+		return new StoredResponse(HttpStatus.CREATED.value(), MediaType.APPLICATION_JSON_VALUE,
+				jsonMapper.writeValueAsString(BookingResponse.from(booking)));
+	}
+
+	/** The first response and every replay are written from the stored value, byte for byte (decision 21). */
+	private static ResponseEntity<byte[]> toResponseEntity(StoredResponse response) {
+		return ResponseEntity.status(response.status())
+			.contentType(MediaType.parseMediaType(response.contentType()))
+			.body(response.body().getBytes(StandardCharsets.UTF_8));
 	}
 
 }

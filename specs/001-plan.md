@@ -30,7 +30,7 @@ Translate the exclusion constraint violation into 409, identifying it precisely 
 - Criteria: AC 5-7.
 - Tests: overlap on the same resource gives 409; same interval on different resources and back-to-back intervals both succeed; real-thread integration test where two concurrent requests for the same slot produce exactly one 201 and one 409.
 
-## [ ] Task 5: Idempotency and transactional save (migration V3)
+## [x] Task 5: Idempotency and transactional save (migration V3)
 - V3: table for idempotency keys, scoped per user, unique on (user_id, key).
 - Replay lookup after authentication and before the checks already present.
 - Save the booking and the idempotency response in the same transaction, only when the outcome is 201. Failed outcomes are not stored: a retry runs the request again.
@@ -50,6 +50,6 @@ Increment `bookings.created`, `bookings.conflict` and `bookings.rate_limited` on
 - Tests: assert counters in the matching integration cases, and that retries and other errors do not increment unrelated counters.
 
 ## Notes for later tasks
-- Task 5: before writing code, the agent must explain how two concurrent requests with the same key are handled without creating two bookings (for example, relying on the unique constraint of the key row).
-- Task 5: decide what happens when the body is malformed and the key was already seen (400 or 422), and record the decision in the spec.
+- ~~Task 5: before writing code, the agent must explain how two concurrent requests with the same key are handled without creating two bookings (for example, relying on the unique constraint of the key row).~~ Resolved: decision 19.
+- ~~Task 5: decide what happens when the body is malformed and the key was already seen (400 or 422), and record the decision in the spec.~~ Resolved: decision 18.
 - Task 6: verify Bucket4j compatibility with Spring Boot 4.2 against the official documentation before approving the dependency.

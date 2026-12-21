@@ -37,6 +37,7 @@ Booking API: a backend service for reserving resources (rooms, slots) with idemp
 2. Propose a short plan (list of tasks) and wait for approval.
 3. Implement task by task, with tests.
 4. Run `./mvnw verify` and report the result honestly, including failures.
+5. In the final summary of each task, list every file created or changed that is not named in the approved plan, with a one-line reason.
 
 ## Communication
 - Reply to the user in Italian. Code, comments, commit messages and files in the repository stay in English.

@@ -47,7 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({ TestcontainersConfiguration.class, FixedClockTestConfiguration.class })
-@TestPropertySource(properties = "JWT_ISSUER_URI=https://issuer.example")
+// Many requests per user under a fixed clock: the rate limit is tested in RateLimitIntegrationTests.
+@TestPropertySource(properties = { "JWT_ISSUER_URI=https://issuer.example", "booking.rate-limit.capacity=1000000" })
 class CreateBookingIntegrationTests {
 
 	private static final String URL = "/api/v1/bookings";

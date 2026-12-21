@@ -52,7 +52,8 @@ import static org.mockito.BDDMockito.given;
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @Import({ TestcontainersConfiguration.class, FixedClockTestConfiguration.class })
-@TestPropertySource(properties = "JWT_ISSUER_URI=https://issuer.example")
+// Many requests per user under a fixed clock: the rate limit is tested in RateLimitConcurrencyIntegrationTests.
+@TestPropertySource(properties = { "JWT_ISSUER_URI=https://issuer.example", "booking.rate-limit.capacity=1000000" })
 class BookingConcurrencyIntegrationTests {
 
 	/** Enough to make an all-sequential run practically impossible while keeping the test around a few seconds. */

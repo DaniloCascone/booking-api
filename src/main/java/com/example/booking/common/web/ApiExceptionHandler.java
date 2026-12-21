@@ -7,6 +7,7 @@ import com.example.booking.booking.service.BookingConflictException;
 import com.example.booking.booking.service.InvalidBookingException;
 import com.example.booking.booking.service.ResourceNotFoundException;
 import com.example.booking.idempotency.service.IdempotencyKeyReusedException;
+import com.example.booking.ratelimit.service.RateLimitExceededException;
 
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
@@ -39,6 +40,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	static final String IDEMPOTENCY_KEY_REUSED_DETAIL = "The Idempotency-Key was already used with a different request body.";
 
+	static final String RATE_LIMITED_DETAIL = "Too many booking requests. Retry after the number of seconds in the Retry-After header.";
+
 	@ExceptionHandler(InvalidBookingException.class)
 	ProblemDetail handleInvalidBooking(InvalidBookingException ex) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid booking request.");
@@ -65,6 +68,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(IdempotencyKeyReusedException.class)
 	ProblemDetail handleIdempotencyKeyReused(IdempotencyKeyReusedException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, IDEMPOTENCY_KEY_REUSED_DETAIL);
+	}
+
+	/** 429 with Retry-After in whole seconds (decisions 3, 25). */
+	@ExceptionHandler(RateLimitExceededException.class)
+	ResponseEntity<ProblemDetail> handleRateLimitExceeded(RateLimitExceededException ex) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, RATE_LIMITED_DETAIL);
+		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+			.header(HttpHeaders.RETRY_AFTER, Long.toString(ex.getRetryAfterSeconds()))
+			.body(problem);
 	}
 
 	@Override

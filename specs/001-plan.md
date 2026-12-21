@@ -38,7 +38,7 @@ Translate the exclusion constraint violation into 409, identifying it precisely 
 - Criteria: AC 8-9; decisions 1, 2, 5, 7.
 - Tests: same user/key/body returns an identical response and one row; different body returns 422; retry after a failed outcome runs again; reuse after 24 hours; atomic persistence under concurrent requests.
 
-## [ ] Task 6: Rate limit
+## [x] Task 6: Rate limit
 Insert the check after replay lookup and before validation, completing the final order. Token bucket per user, capacity 10, refill 10 tokens per minute. A request with a not-yet-stored key consumes capacity even if it later turns out to be a concurrent duplicate; replays do not consume it; requests ending in 400 count. `Retry-After` in whole seconds.
 - Criteria: AC 10; decisions 3, 4, 6, 7.
 - Tests: 11th request gets 429 with header; users are isolated; replay does not consume; invalid request consumes one token; consistent behavior for concurrent duplicates.
@@ -52,4 +52,4 @@ Increment `bookings.created`, `bookings.conflict` and `bookings.rate_limited` on
 ## Notes for later tasks
 - ~~Task 5: before writing code, the agent must explain how two concurrent requests with the same key are handled without creating two bookings (for example, relying on the unique constraint of the key row).~~ Resolved: decision 19.
 - ~~Task 5: decide what happens when the body is malformed and the key was already seen (400 or 422), and record the decision in the spec.~~ Resolved: decision 18.
-- Task 6: verify Bucket4j compatibility with Spring Boot 4.2 against the official documentation before approving the dependency.
+- ~~Task 6: verify Bucket4j compatibility with Spring Boot 4.2 against the official documentation before approving the dependency.~~ Resolved: decision 23 (`bucket4j_jdk17-core` has no dependencies and does not depend on Spring Boot).

@@ -7,6 +7,7 @@ import com.example.booking.booking.service.BookingDetails;
 import com.example.booking.booking.service.IdempotentBookingService;
 import com.example.booking.idempotency.service.IdempotencyService;
 import com.example.booking.idempotency.service.StoredResponse;
+import com.example.booking.ratelimit.service.RateLimiter;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -35,20 +36,24 @@ public class BookingController {
 
 	private final CreateBookingRequestValidator requestValidator;
 
+	private final RateLimiter rateLimiter;
+
 	private final JsonMapper jsonMapper;
 
 	public BookingController(IdempotencyService idempotencyService, IdempotentBookingService idempotentBookingService,
-			CreateBookingRequestValidator requestValidator, JsonMapper jsonMapper) {
+			CreateBookingRequestValidator requestValidator, RateLimiter rateLimiter, JsonMapper jsonMapper) {
 		this.idempotencyService = idempotencyService;
 		this.idempotentBookingService = idempotentBookingService;
 		this.requestValidator = requestValidator;
+		this.rateLimiter = rateLimiter;
 		this.jsonMapper = jsonMapper;
 	}
 
 	/**
-	 * Order of checks (decision 7, steps present so far): authentication (security filter chain), replay lookup,
-	 * validation, booking creation. Before the method runs, the Idempotency-Key header is validated (decision 11) and a
-	 * body that cannot be parsed is rejected with 400 (decision 18). No Location header (decision 13).
+	 * Order of checks (decision 7): authentication (security filter chain), replay lookup, rate limit, validation,
+	 * booking creation. Before the method runs, the Idempotency-Key header is validated (decision 11) and a body that
+	 * cannot be parsed is rejected with 400 (decision 18); those 400s do not consume rate-limit capacity (decision 26).
+	 * No Location header (decision 13).
 	 */
 	@PostMapping
 	public ResponseEntity<byte[]> create(@AuthenticationPrincipal Jwt jwt,
@@ -61,7 +66,8 @@ public class BookingController {
 			return toResponseEntity(replay.get());
 		}
 
-		// Task 6: the rate limit goes here, after the replay lookup and before validation.
+		// After the replay lookup (a replay is free, constraint 5) and before validation (400s count, decision 26).
+		rateLimiter.consume(userId);
 
 		requestValidator.validate(request);
 

@@ -6,7 +6,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 
 import com.example.booking.common.MutableClock;
+import com.example.booking.metrics.BookingMetrics;
 import com.example.booking.ratelimit.RateLimitProperties;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,7 +34,8 @@ class RateLimiterTests {
 	@BeforeEach
 	void setUp() {
 		clock = new MutableClock(T0);
-		rateLimiter = new RateLimiter(new RateLimitProperties(CAPACITY, PERIOD), clock);
+		rateLimiter = new RateLimiter(new RateLimitProperties(CAPACITY, PERIOD), clock,
+				new BookingMetrics(new SimpleMeterRegistry()));
 	}
 
 	@ParameterizedTest(name = "{0} ns -> {1} s")

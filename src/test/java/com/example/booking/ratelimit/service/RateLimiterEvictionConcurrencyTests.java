@@ -14,7 +14,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.example.booking.common.MutableClock;
+import com.example.booking.metrics.BookingMetrics;
 import com.example.booking.ratelimit.RateLimitProperties;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,7 +51,8 @@ class RateLimiterEvictionConcurrencyTests {
 	@BeforeEach
 	void setUp() {
 		clock = new MutableClock(Instant.parse("2026-12-01T08:00:00Z"));
-		rateLimiter = new RateLimiter(new RateLimitProperties(CAPACITY, PERIOD), clock);
+		rateLimiter = new RateLimiter(new RateLimitProperties(CAPACITY, PERIOD), clock,
+				new BookingMetrics(new SimpleMeterRegistry()));
 		executor = Executors.newFixedThreadPool(CONSUMERS + 1);
 	}
 

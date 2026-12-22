@@ -44,9 +44,9 @@ Insert the check after replay lookup and before validation, completing the final
 - Tests: 11th request gets 429 with header; users are isolated; replay does not consume; invalid request consumes one token; consistent behavior for concurrent duplicates.
 - Dependency: Bucket4j is not in `pom.xml`. Ask for approval before adding it, and verify the version is compatible with Spring Boot 4.2.
 
-## [ ] Task 7: Micrometer metrics
+## [x] Task 7: Micrometer metrics
 Increment `bookings.created`, `bookings.conflict` and `bookings.rate_limited` only in the matching scenarios.
-- Criterion: AC 11.
+- Criterion: AC 11; decisions 28-31.
 - Tests: assert counters in the matching integration cases, and that retries and other errors do not increment unrelated counters.
 
 ## Notes for later tasks

@@ -23,6 +23,8 @@ import javax.sql.DataSource;
 
 import com.example.booking.TestcontainersConfiguration;
 import com.example.booking.common.FixedClockTestConfiguration;
+import com.example.booking.metrics.BookingMetricsSnapshot;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,6 +77,9 @@ class BookingConcurrencyIntegrationTests {
 	@Autowired
 	private DataSource dataSource;
 
+	@Autowired
+	private MeterRegistry registry;
+
 	@MockitoBean
 	private JwtDecoder jwtDecoder;
 
@@ -111,7 +116,9 @@ class BookingConcurrencyIntegrationTests {
 			String body = body(resourceId, START, END);
 			String key = "key-" + i;
 
+			BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
 			TimedResponse[] pair = race("user-a", body, key, "user-b", body, key);
+			before.assertDelta("iteration " + i, 1, 1, 0);
 			TimedResponse a = pair[0];
 			TimedResponse b = pair[1];
 
@@ -142,8 +149,10 @@ class BookingConcurrencyIntegrationTests {
 			UUID resourceId = newResource("Room " + i);
 			String key = "key-" + i;
 
+			BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
 			TimedResponse[] pair = race("user-a", body(resourceId, START, END), key, "user-b",
 					body(resourceId, END, "2026-12-01T12:00:00Z"), key);
+			before.assertDelta("iteration " + i, 2, 0, 0);
 
 			assertThat(List.of(pair[0].response().statusCode(), pair[1].response().statusCode()))
 				.as("iteration %d", i)
@@ -192,6 +201,7 @@ class BookingConcurrencyIntegrationTests {
 			}
 			int holderPid = backendPid(holder);
 
+			BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
 			Future<TimedResponse> pending = executor
 				.submit(() -> send("user-b", body(resourceId, START, END), "key-b"));
 			awaitBackendBlockedBy(holderPid);
@@ -209,10 +219,12 @@ class BookingConcurrencyIntegrationTests {
 				assertThat(response.statusCode()).isEqualTo(409);
 				assertThat(isProblemJson(response)).isTrue();
 				assertThat(bookingOwners(resourceId)).containsExactly("user-a");
+				before.assertDelta(0, 1, 0);
 			}
 			else {
 				assertThat(response.statusCode()).isEqualTo(201);
 				assertThat(bookingOwners(resourceId)).containsExactly("user-b");
+				before.assertDelta(1, 0, 0);
 			}
 		}
 	}
@@ -231,7 +243,10 @@ class BookingConcurrencyIntegrationTests {
 			String body = body(resourceId, START, END);
 			String key = "dup-" + i;
 
+			BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
 			TimedResponse[] pair = race("user-a", body, key, "user-a", body, key);
+			// The duplicate is a replay (by the lookup or at the claim): one booking, counted once.
+			before.assertDelta("iteration " + i, 1, 0, 0);
 
 			assertIdenticalCreated(pair[0].response(), pair[1].response(), "iteration " + i);
 			assertThat(bookingOwners(resourceId)).as("iteration %d: one booking", i).containsExactly("user-a");
@@ -257,8 +272,10 @@ class BookingConcurrencyIntegrationTests {
 			UUID resourceB = newResource("Room B " + i);
 			String key = "diff-" + i;
 
+			BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
 			TimedResponse[] pair = race("user-a", body(resourceA, START, END), key, "user-a",
 					body(resourceB, START, END), key);
+			before.assertDelta("iteration " + i + ": the 422 is not counted", 1, 0, 0);
 
 			assertThat(List.of(pair[0].response().statusCode(), pair[1].response().statusCode()))
 				.as("iteration %d", i)
@@ -292,7 +309,9 @@ class BookingConcurrencyIntegrationTests {
 			storeExpiredKey("user-a", key, newResource("Old room " + i), "2026-11-25T10:00:00Z");
 			String body = body(resourceId, START, END);
 
+			BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
 			TimedResponse[] pair = race("user-a", body, key, "user-a", body, key);
+			before.assertDelta("iteration " + i, 1, 0, 0);
 
 			assertIdenticalCreated(pair[0].response(), pair[1].response(), "iteration " + i);
 			assertThat(bookingOwners(resourceId)).as("iteration %d: one new booking", i).containsExactly("user-a");
@@ -333,6 +352,7 @@ class BookingConcurrencyIntegrationTests {
 			int holderPid = backendPid(holder);
 
 			String requestBody = body(sameBody ? resourceId : otherResource, START, END);
+			BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
 			Future<TimedResponse> pending = executor.submit(() -> send("user-a", requestBody, key));
 			awaitBackendBlockedBy(holderPid);
 			assertThat(pending).isNotDone();
@@ -349,11 +369,14 @@ class BookingConcurrencyIntegrationTests {
 				assertThat(response.statusCode()).isEqualTo(201);
 				assertThat(response.body()).isEqualTo(holderResponse);
 				assertThat(bookingOwners(resourceId)).containsExactly("user-a");
+				// Replay at the claim: the holder's booking was not created by the service, nothing is counted.
+				before.assertDelta(0, 0, 0);
 			}
 			else if (holderCommits) {
 				assertThat(response.statusCode()).isEqualTo(422);
 				assertThat(isProblemJson(response)).isTrue();
 				assertThat(bookingOwners(otherResource)).isEmpty();
+				before.assertDelta(0, 0, 0);
 			}
 			else {
 				assertThat(response.statusCode()).isEqualTo(201);
@@ -361,6 +384,7 @@ class BookingConcurrencyIntegrationTests {
 				UUID booked = sameBody ? resourceId : otherResource;
 				assertThat(bookingOwners(booked)).containsExactly("user-a");
 				assertThat(storedKeyResource("user-a", key)).isEqualTo(booked);
+				before.assertDelta(1, 0, 0);
 			}
 		}
 	}

@@ -8,6 +8,8 @@ import com.example.booking.common.FixedClockTestConfiguration;
 import com.example.booking.idempotency.service.IdempotencyService;
 import com.example.booking.idempotency.service.RequestFingerprint;
 import com.example.booking.idempotency.service.StoredResponse;
+import com.example.booking.metrics.BookingMetricsSnapshot;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +21,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,6 +53,12 @@ class IdempotentBookingServiceAtomicityTests {
 	@Autowired
 	private JdbcClient jdbc;
 
+	@Autowired
+	private MeterRegistry registry;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
 	@MockitoBean
 	private JwtDecoder jwtDecoder;
 
@@ -66,33 +76,63 @@ class IdempotentBookingServiceAtomicityTests {
 
 	@Test
 	void failureWhileRenderingRollsBackBookingAndKey() {
+		BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
+
 		assertThatThrownBy(() -> idempotentBookingService.create(USER, KEY, command(), booking -> {
 			throw new IllegalStateException("rendering failed");
 		})).isInstanceOf(IllegalStateException.class).hasMessage("rendering failed");
 
 		assertThat(countBookings()).isZero();
 		assertThat(countKeys()).isZero();
+		before.assertDelta("rolled-back booking is not counted (decision 29)", 0, 0, 0);
 	}
 
 	/** A response the schema rejects (only 201 may be stored) fails the last statement and undoes the booking too. */
 	@Test
 	void failureWhileStoringResponseRollsBackBooking() {
+		BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
+
 		assertThatThrownBy(() -> idempotentBookingService.create(USER, KEY, command(),
 				booking -> new StoredResponse(200, "application/json", "{}")))
 			.isInstanceOf(DataIntegrityViolationException.class);
 
 		assertThat(countBookings()).isZero();
 		assertThat(countKeys()).isZero();
+		before.assertDelta("rolled-back booking is not counted (decision 29)", 0, 0, 0);
+	}
+
+	/**
+	 * Decision 29: the service finishes normally, booking and key are written, and only then the transaction rolls
+	 * back (here an enclosing one, which the service joins). Only a counter bound to the commit stays unchanged; one
+	 * incremented when the service returns would count a booking that does not exist.
+	 */
+	@Test
+	void bookingRolledBackAfterTheServiceReturnedIsNotCounted() {
+		BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
+
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			idempotentBookingService.create(USER, KEY, command(),
+					booking -> new StoredResponse(201, "application/json", "{}"));
+			assertThat(countBookings()).as("written inside the transaction").isEqualTo(1);
+			status.setRollbackOnly();
+		});
+
+		assertThat(countBookings()).isZero();
+		assertThat(countKeys()).isZero();
+		before.assertDelta(0, 0, 0);
 	}
 
 	@Test
 	void successCommitsBookingAndKeyTogether() {
+		BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
+
 		StoredResponse response = idempotentBookingService.create(USER, KEY, command(),
 				booking -> new StoredResponse(201, "application/json", "{\"id\":\"" + booking.id() + "\"}"));
 
 		UUID bookingId = jdbc.sql("SELECT id FROM bookings").query(UUID.class).single();
 		assertThat(response.body()).contains(bookingId.toString());
 		assertThat(jdbc.sql("SELECT booking_id FROM idempotency_keys").query(UUID.class).single()).isEqualTo(bookingId);
+		before.assertDelta(1, 0, 0);
 	}
 
 	@Test

@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 
 import com.example.booking.booking.repository.Booking;
 import com.example.booking.booking.repository.BookingRepository;
+import com.example.booking.metrics.BookingMetrics;
 import com.example.booking.resource.repository.ResourceRepository;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,12 +24,15 @@ public class BookingService {
 
 	private final Clock clock;
 
+	private final BookingMetrics metrics;
+
 	public BookingService(BookingRequestValidator validator, ResourceRepository resourceRepository,
-			BookingRepository bookingRepository, Clock clock) {
+			BookingRepository bookingRepository, Clock clock, BookingMetrics metrics) {
 		this.validator = validator;
 		this.resourceRepository = resourceRepository;
 		this.bookingRepository = bookingRepository;
 		this.clock = clock;
+		this.metrics = metrics;
 	}
 
 	/**
@@ -55,6 +59,8 @@ public class BookingService {
 		catch (DataIntegrityViolationException ex) {
 			// Only the overlap exclusion constraint means 409 (decision 15); any other violation is rethrown as is.
 			if (BookingOverlapViolation.matches(ex)) {
+				// Counted at once (decision 29): a conflict is always a final rejection, rolled back by construction.
+				metrics.bookingConflict();
 				throw new BookingConflictException();
 			}
 			throw ex;

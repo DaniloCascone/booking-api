@@ -23,6 +23,8 @@ import javax.sql.DataSource;
 
 import com.example.booking.TestcontainersConfiguration;
 import com.example.booking.common.FixedClockTestConfiguration;
+import com.example.booking.metrics.BookingMetricsSnapshot;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,6 +78,9 @@ class RateLimitConcurrencyIntegrationTests {
 	@Autowired
 	private DataSource dataSource;
 
+	@Autowired
+	private MeterRegistry registry;
+
 	@MockitoBean
 	private JwtDecoder jwtDecoder;
 
@@ -107,7 +112,9 @@ class RateLimitConcurrencyIntegrationTests {
 		int maxInFlight = 0;
 		for (int i = 0; i < ITERATIONS; i++) {
 			String userId = "racer-" + i + "-" + UUID.randomUUID();
+			BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
 			List<TimedResponse> responses = raceOneUser(userId);
+			before.assertDelta("iteration " + i, CAPACITY, 0, THREADS - CAPACITY);
 
 			List<Integer> statuses = responses.stream().map(r -> r.response().statusCode()).toList();
 			assertThat(statuses).as("iteration %d", i).containsOnly(201, 429);
@@ -158,6 +165,7 @@ class RateLimitConcurrencyIntegrationTests {
 			insertKey(holder, userId, key, resourceId, holderBooking, holderResponse);
 			int holderPid = backendPid(holder);
 
+			BookingMetricsSnapshot before = BookingMetricsSnapshot.of(registry);
 			Future<TimedResponse> pending = executor.submit(() -> send(userId, body(resourceId, START, END), key));
 			awaitBackendBlockedBy(holderPid);
 			assertThat(pending).isNotDone();
@@ -166,6 +174,7 @@ class RateLimitConcurrencyIntegrationTests {
 			HttpResponse<String> response = pending.get(TIMEOUT.toSeconds(), TimeUnit.SECONDS).response();
 			assertThat(response.statusCode()).isEqualTo(201);
 			assertThat(response.body()).isEqualTo(holderResponse);
+			before.assertDelta("replay at the claim", 0, 0, 0);
 		}
 
 		for (int i = 0; i < CAPACITY - 1; i++) {

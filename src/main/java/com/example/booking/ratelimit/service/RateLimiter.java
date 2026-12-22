@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
+import com.example.booking.metrics.BookingMetrics;
 import com.example.booking.ratelimit.RateLimitProperties;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
@@ -28,9 +29,12 @@ public class RateLimiter {
 
 	private final TimeMeter timeMeter;
 
-	public RateLimiter(RateLimitProperties properties, Clock clock) {
+	private final BookingMetrics metrics;
+
+	public RateLimiter(RateLimitProperties properties, Clock clock, BookingMetrics metrics) {
 		this.properties = properties;
 		this.timeMeter = new ClockTimeMeter(clock);
+		this.metrics = metrics;
 	}
 
 	/**
@@ -45,6 +49,7 @@ public class RateLimiter {
 			return current;
 		});
 		if (!probe[0].isConsumed()) {
+			metrics.bookingRateLimited();
 			throw new RateLimitExceededException(retryAfterSeconds(probe[0].getNanosToWaitForRefill()));
 		}
 	}

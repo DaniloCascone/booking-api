@@ -6,9 +6,12 @@ import java.util.function.Function;
 import com.example.booking.idempotency.service.IdempotencyService;
 import com.example.booking.idempotency.service.RequestFingerprint;
 import com.example.booking.idempotency.service.StoredResponse;
+import com.example.booking.metrics.BookingMetrics;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Creates a booking and stores its response under the Idempotency-Key in one transaction: both are committed or
@@ -23,9 +26,13 @@ public class IdempotentBookingService {
 
 	private final BookingService bookingService;
 
-	public IdempotentBookingService(IdempotencyService idempotencyService, BookingService bookingService) {
+	private final BookingMetrics metrics;
+
+	public IdempotentBookingService(IdempotencyService idempotencyService, BookingService bookingService,
+			BookingMetrics metrics) {
 		this.idempotencyService = idempotencyService;
 		this.bookingService = bookingService;
+		this.metrics = metrics;
 	}
 
 	/**
@@ -46,7 +53,21 @@ public class IdempotentBookingService {
 		BookingDetails booking = bookingService.create(userId, command);
 		StoredResponse response = renderer.apply(booking);
 		idempotencyService.complete(userId, idempotencyKey, booking.id(), response);
+		countAfterCommit();
 		return response;
+	}
+
+	/**
+	 * Decision 29: the counter moves only if the transaction commits, never for a booking that is rolled back. Reached
+	 * only by the request that created the booking, never by a replay at the claim.
+	 */
+	private void countAfterCommit() {
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCommit() {
+				metrics.bookingCreated();
+			}
+		});
 	}
 
 }

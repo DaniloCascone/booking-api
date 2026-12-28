@@ -10,8 +10,8 @@ Booking API: a backend service for reserving resources (rooms, slots) with idemp
 
 ## Commands
 - Build and run all checks: `./mvnw verify`
-- Unit tests only: `./mvnw test`
-- Run locally: `docker compose up -d db && ./mvnw spring-boot:run`
+- Tests without packaging: `./mvnw test` (runs the whole suite, including the Testcontainers tests, so Docker is always required)
+- The app cannot be run locally yet (no identity provider, no local datasource): see [Limitations](README.md#limitations-and-next-steps) in the README.
 
 `./mvnw verify` must pass before you consider any task done.
 

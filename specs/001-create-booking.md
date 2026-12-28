@@ -1,7 +1,7 @@
 # Spec 001: Create booking
 
-Status: draft
-Owner: <your name>
+Status: done
+Owner: Danilo Cascone
 
 ## Goal
 An authenticated user can book a resource for a time interval. The operation is safe to retry, safe under concurrency, and rate limited.

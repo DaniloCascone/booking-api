@@ -10,8 +10,8 @@ Booking API: a backend service for reserving resources (rooms, slots) with idemp
 
 ## Commands
 - Build and run all checks: `./mvnw verify`
-- Unit tests only: `./mvnw test`
-- Run locally: `docker compose up -d db && ./mvnw spring-boot:run`
+- Tests without packaging: `./mvnw test` (runs the whole suite, including the Testcontainers tests, so Docker is always required)
+- The app cannot be run locally yet (no identity provider, no local datasource): see [Limitations](README.md#limitations-and-next-steps) in the README.
 
 `./mvnw verify` must pass before you consider any task done.
 
@@ -37,6 +37,16 @@ Booking API: a backend service for reserving resources (rooms, slots) with idemp
 2. Propose a short plan (list of tasks) and wait for approval.
 3. Implement task by task, with tests.
 4. Run `./mvnw verify` and report the result honestly, including failures.
+5. Counter-check: with the file edit tool, temporarily break the behaviour each new test
+   protects, confirm that the expected tests fail, then restore the code. Show that
+   `git diff` contains only the intended changes; for new untracked files, mark the
+   temporary edits (e.g. `COUNTER-CHECK`) and show with grep that no marker is left.
+6. In the final summary, list every file created or changed that is not named in the
+   approved plan, with a one-line reason.
+
+## Communication
+- Reply to the user in Italian. Code, comments, commit messages and files in the repository stay in English.
 
 ## Lessons learned (update this section when the agent makes a mistake)
-- (empty for now)
+- Exclusion constraints can deadlock (40P01) on concurrent conflicting inserts; do not assume they behave like unique indexes.
+- Never undo a temporary edit with `git checkout`, `git restore`, `git reset` or `git stash`: they discard all uncommitted work in the file. Restore with the file edit tool.

@@ -27,3 +27,4 @@ replay_pid*
 target/
 *.iml
 .vscode/
+.claude/settings.local.json

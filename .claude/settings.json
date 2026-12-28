@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "defaultMode": "default",
+    "ask": [
+      "Edit(pom.xml)",
+      "Edit(.github/**)",
+      "Edit(src/main/resources/db/migration/**)",
+      "Bash(git push*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  }
+}
